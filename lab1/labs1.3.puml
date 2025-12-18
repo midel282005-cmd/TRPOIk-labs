@@ -1,0 +1,54 @@
+@startuml
+left to right direction
+
+actor "Пользователь\nприложения" as User
+actor "Почтальон" as Postman
+actor "Оператор\nБелпочты" as Operator
+
+rectangle "Мобильное приложение «Белпочта»" {
+
+  usecase "Отслеживание\nпочтовых отправлений" as Track
+  usecase "Получение\nуведомлений" as Notify
+  usecase "Просмотр статуса\nдоставки" as Status
+
+  usecase "Электронная\nочередь" as Queue
+  usecase "Запись в\nочередь" as QueueReg
+  usecase "Управление\nочередью" as QueueManage
+
+  usecase "Оплата почтовых\nуслуг" as Pay
+  usecase "Выбор способа\nоплаты" as PayMethod
+
+  usecase "Вызов курьера" as Courier
+  usecase "Оформление\nзаявки на забор" as CourierRequest
+
+  usecase "Проверка\nпунктов выдачи" as Pickup
+  usecase "Просмотр карты\nотделений" as Map
+
+  usecase "Обновление статуса\nдоставки" as UpdateStatus
+}
+
+User --> Track
+User --> Queue
+User --> Pay
+User --> Courier
+User --> Pickup
+
+Postman --> UpdateStatus
+Postman --> Courier
+
+Operator --> QueueManage
+Operator --> UpdateStatus
+
+Track --> Status : <<include>>
+Status --> Notify : <<extend>>
+
+Queue --> QueueReg : <<include>>
+QueueManage --> QueueReg : <<extend>>
+
+Pay --> PayMethod : <<include>>
+
+Courier --> CourierRequest : <<include>>
+
+Pickup --> Map : <<include>>
+
+@enduml
