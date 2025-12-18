@@ -1,0 +1,90 @@
+@startuml
+title Архитектура мобильного приложения «Белпочта» на AWS
+left to right direction
+skinparam componentStyle rectangle
+
+' ===== ФРОНТЕНД =====
+package "Фронтенд" {
+
+  component "Мобильное приложение\n«Белпочта»\n(iOS / Android)" as MobileApp {
+    [Интерфейс\nотслеживания]
+    [Интерфейс\nвызова курьера]
+    [Управление\nуведомлениями]
+  }
+}
+
+' ===== БЭКЕНД НА AWS =====
+package "Бэкенд (AWS)" {
+
+  ' --- Управление запросами и API ---
+  package "Управление запросами\nи API" {
+    component "Amazon API Gateway" as APIGW
+  }
+
+  ' --- Бизнес-логика ---
+  package "Бизнес-логика" {
+    component "Serverless Tracking Function\n(AWS Lambda)" as TrackingFn
+    component "Courier Service\n(AWS Lambda / ECS)" as CourierSvc
+    component "Notification Service\n(Amazon SNS)" as NotifySvc
+  }
+
+  ' --- Данные и кэширование ---
+  package "Данные и кэширование" {
+    component "Tracking Database\n(Amazon DynamoDB)" as TrackDB
+    component "Orders Database\n(Amazon RDS)" as OrdersDB
+    component "Service Availability Cache\n(Amazon ElastiCache)" as Cache
+  }
+
+  ' --- Асинхронная обработка ---
+  package "Асинхронная обработка" {
+    component "Status Update Queue\n(Amazon SQS)" as StatusQueue
+  }
+}
+
+' ===== СВЯЗИ: ФРОНТЕНД → API =====
+MobileApp --> APIGW : HTTPS (синхронно)
+
+note right of APIGW
+Единая точка входа:
+- маршрутизация
+- авторизация
+- rate limiting
+end note
+
+' ===== СЦЕНАРИЙ 1: ОТСЛЕЖИВАНИЕ =====
+APIGW --> TrackingFn : REST-запрос\n(статус отправления)
+TrackingFn --> TrackDB : Чтение статуса
+TrackDB --> TrackingFn
+TrackingFn --> APIGW
+APIGW --> MobileApp : Текущий статус
+
+' Асинхронное обновление статуса
+StatusQueue -> TrackingFn : Сообщение об\nобновлении статуса
+TrackingFn --> TrackDB : Обновление данных
+TrackingFn -> NotifySvc : Инициировать уведомление
+NotifySvc ->> MobileApp : Push-уведомление\n(асинхронно)
+
+note right of StatusQueue
+Асинхронный канал
+от внутренних систем Белпочты
+end note
+
+' ===== СЦЕНАРИЙ 2: ВЫЗОВ КУРЬЕРА =====
+APIGW --> CourierSvc : Запрос на вызов курьера
+CourierSvc --> Cache : Проверка доступности\nуслуги
+Cache --> CourierSvc
+
+CourierSvc --> OrdersDB : Создание заявки
+OrdersDB --> CourierSvc
+
+CourierSvc -> NotifySvc : Уведомление курьера
+NotifySvc ->> MobileApp : Push-подтверждение\nпользователю
+
+note right of CourierSvc
+Логика:
+- проверка адреса
+- выбор даты
+- создание заявки
+end note
+
+@enduml
